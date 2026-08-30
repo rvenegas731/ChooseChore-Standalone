@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Chore Board</title>
+
+<!-- Firebase (free tier) — provides the shared, real-time database -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+
+  #chore-board-app {
+    --paper: #F1EEE6;
+    --card: #FBF9F3;
+    --ink: #262521;
+    --ink-soft: #71695C;
+    --sage: #6F7D5C;
+    --sage-dim: #E4E8DE;
+    --mustard: #D9A441;
+    --brick: #B0503A;
+    --line: #DDD5C3;
+    --line-strong: #C9BFA8;
+
+    font-family: 'Work Sans', sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.015) 0px, rgba(0,0,0,0.015) 1px, transparent 1px, transparent 3px);
+    min-height: 100%;
+    padding: 28px 20px 60px;
+    box-sizing: border-box;
+  }
+  #chore-board-app * { box-sizing: border-box; }
+
+  .cb-wrap { max-width: 1080px; margin: 0 auto; }
+
+  /* ---------- Header ---------- */
+  .cb-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 22px;
+    border-bottom: 2px solid var(--line-strong);
+    padding-bottom: 18px;
+  }
+  .cb-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 700;
+    font-size: 34px;
+    letter-spacing: -0.01em;
+    margin: 0;
+    line-height: 1;
+  }
+  .cb-title span { color: var(--brick); }
+  .cb-subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-top: 6px;
+    letter-spacing: 0.02em;
+  }
+  .cb-header-right { display: flex; align-items: center; gap: 10px; }
+  .cb-sync {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .cb-sync-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--sage);
+    box-shadow: 0 0 0 3px var(--sage-dim);
+  }
+  .cb-btn {
+    font-family: 'Work Sans', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    border: 1.5px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  .cb-btn:hover { background: var(--ink); color: var(--paper); }
+  .cb-btn:active { transform: scale(0.97); }
+  .cb-btn.primary { background: var(--sage); border-color: var(--sage); color: #fff; }
+  .cb-btn.primary:hover { background: #5c6a4c; border-color: #5c6a4c; }
+  .cb-btn.ghost { border-color: var(--line-strong); color: var(--ink-soft); font-weight: 500; }
+  .cb-btn.ghost:hover { background: var(--card); color: var(--ink); }
+  .cb-btn.small { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+
+  /* ---------- People bar ---------- */
+  .cb-section-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+    margin: 0 0 10px 2px;
+  }
+  .cb-people-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .cb-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    border: none;
+    cursor: default;
+  }
+  .cb-chip .avatar {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(255,255,255,0.28);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .cb-chip .cb-remove {
+    cursor: pointer;
+    opacity: 0.7;
+    font-size: 13px;
+    line-height: 1;
+    margin-left: 2px;
+  }
+  .cb-chip .cb-remove:hover { opacity: 1; }
+  .cb-admin-star {
+    font-size: 11px;
+    opacity: 0.9;
+  }
+  .cb-add-person {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .cb-add-person input {
+    font-family: 'Work Sans', sans-serif;
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    border: 1.5px dashed var(--line-strong);
+    background: transparent;
+    width: 130px;
+    outline: none;
+  }
+  .cb-add-person input:focus { border-color: var(--sage); }
+
+  /* ---------- Board ---------- */
+  .cb-board-scroll {
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 26px;
+  }
+  .cb-board {
+    display: grid;
+    grid-template-columns: 190px repeat(7, minmax(128px, 1fr));
+    min-width: 720px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1.5px solid var(--line-strong);
+    background: var(--card);
+  }
+  .cb-corner {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    padding: 12px 14px;
+  }
+  .cb-day-head {
+    position: relative;
+    background: var(--ink);
+    color: var(--paper);
+    text-align: center;
+    padding: 12px 6px 10px;
+    border-left: 1px solid rgba(255,255,255,0.12);
+  }
+  .cb-day-head .d-name {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 14.5px;
+    display: block;
+  }
+  .cb-day-head .d-date {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    opacity: 0.65;
+    display: block;
+    margin-top: 2px;
+  }
+  .cb-day-head.today { background: var(--brick); }
+  .cb-day-head .pin {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--mustard);
+    margin: 0 auto 6px;
+  }
+
+  .cb-row-label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+    font-weight: 600;
+    font-size: 13.5px;
+    background: var(--paper);
+  }
+  .cb-row-label .emoji { font-size: 16px; }
+  .cb-row-label .cb-chore-del {
+    margin-left: auto;
+    opacity: 0;
+    cursor: pointer;
+    color: var(--brick);
+    font-size: 13px;
+    transition: opacity 0.15s ease;
+  }
+  .cb-row-label:hover .cb-chore-del { opacity: 0.6; }
+  .cb-row-label .cb-chore-del:hover { opacity: 1; }
+
+  .cb-cell {
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 54px;
+  }
+  .cb-cell select {
+    flex: 1;
+    font-family: 'Work Sans', sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1.5px solid var(--line-strong);
+    background: #fff;
+    color: var(--ink-soft);
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .cb-cell select.assigned {
+    color: #fff;
+    border-color: transparent;
+  }
+  .cb-cell select:focus { outline: 2px solid var(--sage); outline-offset: 1px; }
+  .cb-done-btn {
+    flex-shrink: 0;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    background: #fff;
+    color: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s ease;
+  }
+  .cb-done-btn.on {
+    background: var(--sage);
+    border-color: var(--sage);
+    color: #fff;
+  }
+  .cb-cell.is-done select { text-decoration: line-through; opacity: 0.55; }
+
+  /* ---------- Add chore ---------- */
+  .cb-add-chore {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 30px;
+  }
+  .cb-add-chore select, .cb-add-chore input {
+    font-family: 'Work Sans', sans-serif;
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1.5px dashed var(--line-strong);
+    background: transparent;
+    outline: none;
+  }
+  .cb-add-chore input { width: 180px; }
+  .cb-add-chore input:focus, .cb-add-chore select:focus { border-color: var(--sage); }
+
+  .cb-footer {
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+    opacity: 0.7;
+  }
+  .cb-footer button {
+    background: none; border: none;
+    text-decoration: underline;
+    cursor: pointer;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: inherit;
+  }
+
+  .cb-claim-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--sage-dim);
+    border: 1.5px solid var(--sage);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+
+  .cb-viewer-note {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    margin: 10px 2px 26px;
+  }
+
+  .cb-admin-manage {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 26px;
+  }
+  .cb-admin-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .cb-admin-row .avatar-sm {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 10px; font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    flex-shrink: 0;
+  }
+  .cb-admin-row .name { flex: 1; font-size: 13px; font-weight: 600; }
+  .cb-admin-row button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ---------- Modal ---------- */
+  .cb-modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(38, 37, 33, 0.55);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50;
+    padding: 20px;
+  }
+  .cb-modal {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 28px 26px;
+    max-width: 340px;
+    width: 100%;
+    border: 1.5px solid var(--line-strong);
+  }
+  .cb-modal h2 {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    margin: 0 0 6px;
+  }
+  .cb-modal p {
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    margin: 0 0 16px;
+    line-height: 1.5;
+  }
+  .cb-modal input {
+    width: 100%;
+    font-family: 'Work Sans', sans-serif;
+    font-size: 15px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--line-strong);
+    outline: none;
+    margin-bottom: 14px;
+  }
+  .cb-modal input:focus { border-color: var(--sage); }
+
+  .cb-loading {
+    text-align: center;
+    padding: 80px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  /* ---------- Mobile single-day view ---------- */
+  .cb-mobile-view { display: none; }
+
+  .cb-mobile-daytabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cb-daytab {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 46px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--card);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-family: 'Work Sans', sans-serif;
+  }
+  .cb-daytab .dt-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .cb-daytab .dt-num {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .cb-daytab.is-today { border-color: var(--brick); }
+  .cb-daytab.is-today .dt-num { color: var(--brick); }
+  .cb-daytab.active {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .cb-daytab.active .dt-name,
+  .cb-daytab.active .dt-num { color: var(--paper); }
+
+  .cb-mobile-date {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 17px;
+    margin-bottom: 12px;
+  }
+
+  .cb-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .cb-mobile-row {
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .cb-mobile-row.is-done { opacity: 0.6; }
+  .cb-mobile-row-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .cb-mobile-row-main .emoji { font-size: 17px; }
+  .cb-mobile-row-main .cname { flex: 1; }
+  .cb-mobile-row.is-done .cname { text-decoration: line-through; }
+  .cb-mobile-row-controls.cb-cell {
+    border: none;
+    padding: 0;
+    min-height: auto;
+  }
+  .cb-mobile-empty {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    padding: 20px 4px;
+    text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .cb-title { font-size: 26px; }
+    .cb-header { align-items: flex-start; }
+    .cb-board-scroll { display: none; }
+    .cb-mobile-view { display: block; }
+  }
+</style>
+</head>
+<body>
+
+<div id="chore-board-app">
+  <div class="cb-wrap" id="cb-root">
+    <div class="cb-loading">setting the table…</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ====================================================================
+  // >>> PASTE YOUR FIREBASE CONFIG HERE (see README.md, Step 1) <<<
+  // ====================================================================
+  const firebaseConfig = {
+    apiKey: "PASTE_YOUR_API_KEY",
+    authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
+    projectId: "PASTE_YOUR_PROJECT_ID",
+    storageBucket: "PASTE_YOUR_PROJECT.appspot.com",
+    messagingSenderId: "PASTE_YOUR_SENDER_ID",
+    appId: "PASTE_YOUR_APP_ID"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  // ====================================================================
+  const root = document.getElementById('cb-root');
+  const MY_BOARD_CODE_KEY = 'chore-board:my-board-code';
+  const MY_PERSON_ID_KEY = 'chore-board:my-person-id';
+  const NAME_KEY = 'chore-board:my-name';
+  const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L to avoid mixups
+  const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const PERSON_COLORS = ['#6F7D5C','#B0503A','#D9A441','#4C6B8A','#8A5A6B','#5C8A78','#A3763A','#6B5C8A'];
+  const DEFAULT_CHORES = [
+    { emoji: '🍽️', name: 'Wash Dishes' },
+    { emoji: '🧺', name: 'Laundry' },
+    { emoji: '🗑️', name: 'Take Out Trash' },
+    { emoji: '♻️', name: 'Take Out Recycling' },
+    { emoji: '🌱', name: 'Mow Grass' },
+    { emoji: '🪣', name: 'Mop & Sweep' },
+    { emoji: '🧹', name: 'Vacuum' },
+    { emoji: '🚽', name: 'Clean Toilet' },
+    { emoji: '🌱', name: 'Trim Grass' },
+    { emoji: '🗄️', name: 'Clean Cabinets' },
+  ];
+  const EMOJI_CHOICES = ['🍽️','🧺','🗑️','♻️','🌱','🪣','🧹','🚽','✂️','🗄️','🧽','🪟','🐾','🌿','🛏️','📮','🍳','🔧','🧴'];
+
+  let state = null;
+  let myName = null;
+  let myPersonId = null;
+  let boardCode = null;
+  let mobileDay = null; // selected day index for the mobile single-day view; defaults to today
+  let unsubscribeShared = null; // Firestore real-time listener unsubscribe function
+  let uiBusy = false; // true while a select/input has focus, to avoid clobbering mid-edit
+
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function generateBoardCode() {
+    let code = '';
+    for (let i = 0; i < 6; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    return code;
+  }
+
+  function mondayOf(date) {
+    const d = new Date(date);
+    const day = (d.getDay() + 6) % 7; // 0 = Monday
+    d.setDate(d.getDate() - day);
+    d.setHours(0,0,0,0);
+    return d;
+  }
+  function fmtDate(d) {
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function defaultState() {
+    const monday = mondayOf(new Date());
+    const chores = DEFAULT_CHORES.map(c => ({ id: uid(), ...c }));
+    const assignments = {};
+    DAYS.forEach((_, di) => {
+      assignments[di] = {};
+      chores.forEach(c => { assignments[di][c.id] = { personId: null, done: false }; });
+    });
+    return {
+      people: [],
+      chores,
+      assignments,
+      adminIds: [],
+      weekStart: monday.toISOString(),
+      updatedBy: null,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function isAdmin() {
+    return !!(state.adminIds && myPersonId && state.adminIds.includes(myPersonId));
+  }
+  function noAdminYet() {
+    return !state.adminIds || state.adminIds.length === 0;
+  }
+
+  function ensureCell(di, choreId) {
+    if (!state.assignments[di]) state.assignments[di] = {};
+    if (!state.assignments[di][choreId]) state.assignments[di][choreId] = { personId: null, done: false };
+    return state.assignments[di][choreId];
+  }
+
+  // ---------- Shared board data now lives in Firestore, not window.storage ----------
+  function boardDocRef() {
+    return db.collection('boards').doc(boardCode);
+  }
+
+  async function loadShared() {
+    try {
+      const snap = await boardDocRef().get();
+      if (snap.exists) return snap.data();
+    } catch (e) { console.error('Load failed', e); }
+    return null;
+  }
+
+  async function saveShared() {
+    state.updatedAt = Date.now();
+    state.updatedBy = myName;
+    try {
+      await boardDocRef().set(state);
+    } catch (e) {
+      console.error('Save failed', e);
+    }
+  }
+
+  // Real-time listener: fires instantly whenever anyone else saves a change.
+  // Replaces the old 4-second poll used in the Claude-artifact version.
+  function subscribeToShared() {
+    return boardDocRef().onSnapshot(snap => {
+      if (uiBusy) return;
+      if (snap.exists) {
+        const fresh = snap.data();
+        if (!fresh.adminIds) fresh.adminIds = [];
+        state = fresh;
+        render();
+      }
+    }, err => console.error('Realtime sync error', err));
+  }
+
+  // ---------- Personal, per-device data lives in localStorage (this is a normal
+  // website now, so this restriction from the Claude artifact sandbox no longer applies) ----------
+  async function loadMyBoardCode() {
+    return localStorage.getItem(MY_BOARD_CODE_KEY);
+  }
+  async function saveMyBoardCode(code) {
+    localStorage.setItem(MY_BOARD_CODE_KEY, code);
+  }
+  async function clearMyBoardCode() {
+    localStorage.removeItem(MY_BOARD_CODE_KEY);
+  }
+
+  async function loadMyName() {
+    return localStorage.getItem(NAME_KEY);
+  }
+  async function saveMyName(name) {
+    localStorage.setItem(NAME_KEY, name);
+  }
+  async function clearMyName() {
+    localStorage.removeItem(NAME_KEY);
+  }
+  async function loadMyPersonId() {
+    return localStorage.getItem(MY_PERSON_ID_KEY);
+  }
+  async function saveMyPersonId(id) {
+    localStorage.setItem(MY_PERSON_ID_KEY, id);
+  }
+  async function clearMyPersonId() {
+    localStorage.removeItem(MY_PERSON_ID_KEY);
+  }
+
+  function colorFor(personId) {
+    const idx = state.people.findIndex(p => p.id === personId);
+    if (idx === -1) return '#999';
+    return state.people[idx].color;
+  }
+  function initials(name) {
+    return name.trim().split(/\s+/).map(w => w[0]).slice(0,2).join('').toUpperCase();
+  }
+
+  function timeAgo(ts) {
+    if (!ts) return '';
+    const s = Math.floor((Date.now() - ts) / 1000);
+    if (s < 10) return 'just now';
+    if (s < 60) return s + 's ago';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ago';
+    const h = Math.floor(m / 60);
+    return h + 'h ago';
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    if (uiBusy) return; // don't yank focus away from an active edit
+    const monday = new Date(state.weekStart);
+    const todayIdx = (new Date().getDay() + 6) % 7;
+    const admin = isAdmin();
+
+    const peopleChips = state.people.map(p => {
+      const isP = state.adminIds.includes(p.id);
+      return `
+      <span class="cb-chip" style="background:${p.color}">
+        <span class="avatar">${initials(p.name)}</span>
+        ${escapeHtml(p.name)}
+        ${isP ? '<span class="cb-admin-star" title="Admin">★</span>' : ''}
+        ${admin ? `<span class="cb-remove" data-remove-person="${p.id}" title="Remove">✕</span>` : ''}
+      </span>`;
+    }).join('');
+
+    const dayHeads = DAYS.map((d, di) => {
+      const dt = new Date(monday); dt.setDate(dt.getDate() + di);
+      return `
+        <div class="cb-day-head ${di === todayIdx ? 'today' : ''}">
+          <span class="pin"></span>
+          <span class="d-name">${d}</span>
+          <span class="d-date">${fmtDate(dt)}</span>
+        </div>`;
+    }).join('');
+
+    const rows = state.chores.map(chore => {
+      const label = `
+        <div class="cb-row-label">
+          <span class="emoji">${chore.emoji}</span>
+          <span>${escapeHtml(chore.name)}</span>
+          ${admin ? `<span class="cb-chore-del" data-remove-chore="${chore.id}" title="Remove chore">✕</span>` : ''}
+        </div>`;
+      const cells = DAYS.map((_, di) => {
+        const cell = ensureCell(di, chore.id);
+        const options = ['<option value="">— assign —</option>']
+          .concat(state.people.map(p => `<option value="${p.id}" ${cell.personId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`))
+          .join('');
+        const bg = cell.personId ? colorFor(cell.personId) : '';
+        return `
+          <div class="cb-cell ${cell.done ? 'is-done' : ''}">
+            <select data-day="${di}" data-chore="${chore.id}" class="${cell.personId ? 'assigned' : ''}" style="${bg ? `background:${bg}` : ''}" ${admin ? '' : 'disabled title="Only an admin can reassign chores"'}>
+              ${options}
+            </select>
+            <button class="cb-done-btn ${cell.done ? 'on' : ''}" data-day="${di}" data-chore="${chore.id}" data-toggle-done title="Mark done">✓</button>
+          </div>`;
+      }).join('');
+      return label + cells;
+    }).join('');
+
+    if (mobileDay === null) mobileDay = todayIdx;
+
+    const dayTabs = DAYS.map((d, di) => {
+      const dt = new Date(monday); dt.setDate(dt.getDate() + di);
+      return `
+        <button class="cb-daytab ${di === mobileDay ? 'active' : ''} ${di === todayIdx ? 'is-today' : ''}" data-mobile-day="${di}">
+          <span class="dt-name">${d}</span>
+          <span class="dt-num">${dt.getDate()}</span>
+        </button>`;
+    }).join('');
+
+    const mobileDt = new Date(monday); mobileDt.setDate(mobileDt.getDate() + mobileDay);
+    const mobileFullDate = mobileDt.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+    const mobileRows = state.chores.length === 0
+      ? `<div class="cb-mobile-empty">No chores yet. ${admin ? 'Add one below.' : 'Ask an admin to add some.'}</div>`
+      : state.chores.map(chore => {
+        const cell = ensureCell(mobileDay, chore.id);
+        const options = ['<option value="">— assign —</option>']
+          .concat(state.people.map(p => `<option value="${p.id}" ${cell.personId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`))
+          .join('');
+        const bg = cell.personId ? colorFor(cell.personId) : '';
+        return `
+          <div class="cb-mobile-row ${cell.done ? 'is-done' : ''}">
+            <div class="cb-mobile-row-main">
+              <span class="emoji">${chore.emoji}</span>
+              <span class="cname">${escapeHtml(chore.name)}</span>
+              ${admin ? `<span class="cb-chore-del" data-remove-chore="${chore.id}" title="Remove chore">✕</span>` : ''}
+            </div>
+            <div class="cb-mobile-row-controls cb-cell">
+              <select data-day="${mobileDay}" data-chore="${chore.id}" class="${cell.personId ? 'assigned' : ''}" style="${bg ? `background:${bg}` : ''}" ${admin ? '' : 'disabled title="Only an admin can reassign chores"'}>
+                ${options}
+              </select>
+              <button class="cb-done-btn ${cell.done ? 'on' : ''}" data-day="${mobileDay}" data-chore="${chore.id}" data-toggle-done title="Mark done">✓</button>
+            </div>
+          </div>`;
+      }).join('');
+
+    const claimBanner = noAdminYet() ? `
+      <div class="cb-claim-banner">
+        <span>This board doesn't have an admin yet — whoever claims it can manage people, chores, and assignments.</span>
+        <button class="cb-btn small primary" id="cb-claim-admin">Become admin</button>
+      </div>` : '';
+
+    const adminManage = admin ? `
+      <div class="cb-section-label">Admins</div>
+      <div class="cb-admin-manage">
+        ${state.people.map(p => {
+          const pIsAdmin = state.adminIds.includes(p.id);
+          const lastAdminSelf = pIsAdmin && state.adminIds.length === 1;
+          return `
+          <div class="cb-admin-row">
+            <span class="avatar-sm" style="background:${p.color}">${initials(p.name)}</span>
+            <span class="name">${escapeHtml(p.name)}${p.id === myPersonId ? ' (you)' : ''}</span>
+            <button class="cb-btn small ${pIsAdmin ? '' : 'ghost'}" data-toggle-admin="${p.id}" ${lastAdminSelf ? 'disabled title="At least one admin is required"' : ''}>
+              ${pIsAdmin ? 'Remove admin' : 'Make admin'}
+            </button>
+          </div>`;
+        }).join('')}
+      </div>` : '';
+
+    root.innerHTML = `
+      <div class="cb-header">
+        <div>
+          <h1 class="cb-title">The Chore <span>Board</span></h1>
+          <div class="cb-subtitle">WEEK OF ${fmtDate(monday).toUpperCase()} — shared with everyone in the house</div>
+        </div>
+        <div class="cb-header-right">
+          <div class="cb-sync"><span class="cb-sync-dot"></span>${state.updatedBy ? `updated by ${escapeHtml(state.updatedBy)} · ${timeAgo(state.updatedAt)}` : 'synced'}</div>
+          <button class="cb-btn ghost small" id="cb-show-code" title="Show the code to invite your family">Board code: ${escapeHtml(boardCode)}</button>
+          ${admin ? '<button class="cb-btn primary" id="cb-new-week">Start new week</button>' : ''}
+        </div>
+      </div>
+
+      ${claimBanner}
+
+      <div class="cb-section-label">Household</div>
+      <div class="cb-people-bar">
+        ${peopleChips}
+        ${admin ? `
+        <span class="cb-add-person">
+          <input type="text" id="cb-person-input" placeholder="Add a name…" maxlength="20" />
+          <button class="cb-btn small" id="cb-add-person-btn">Add</button>
+        </span>` : ''}
+      </div>
+
+      <div class="cb-section-label">Schedule</div>
+      <div class="cb-board-scroll">
+        <div class="cb-board">
+          <div class="cb-corner">Chore</div>
+          ${dayHeads}
+          ${rows}
+        </div>
+      </div>
+
+      <div class="cb-mobile-view">
+        <div class="cb-mobile-daytabs">${dayTabs}</div>
+        <div class="cb-mobile-date">${mobileFullDate}${mobileDay === todayIdx ? ' · Today' : ''}</div>
+        <div class="cb-mobile-list">${mobileRows}</div>
+      </div>
+      ${admin ? '' : '<div class="cb-viewer-note">You can mark chores done. An admin manages who\'s on the roster, which chores exist, and who\'s assigned.</div>'}
+
+      ${admin ? `
+      <div class="cb-section-label">Add a chore</div>
+      <div class="cb-add-chore">
+        <select id="cb-emoji-select">
+          ${EMOJI_CHOICES.map(e => `<option value="${e}">${e}</option>`).join('')}
+        </select>
+        <input type="text" id="cb-chore-input" placeholder="e.g. Water the plants" maxlength="30" />
+        <button class="cb-btn small primary" id="cb-add-chore-btn">Add chore</button>
+      </div>` : ''}
+
+      ${adminManage}
+
+      <div class="cb-footer">
+        ${admin ? '<button id="cb-reset-btn">Reset entire board</button>&nbsp;·&nbsp;' : ''}
+        <button id="cb-switch-board-btn">Switch to a different board</button>
+        &nbsp;·&nbsp;
+        <button id="cb-logoff-btn">Log off &amp; start fresh</button>
+      </div>
+    `;
+
+    attachHandlers();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  function attachHandlers() {
+    root.querySelectorAll('[data-remove-person]').forEach(el => {
+      el.addEventListener('click', async () => {
+        const id = el.getAttribute('data-remove-person');
+        state.people = state.people.filter(p => p.id !== id);
+        Object.values(state.assignments).forEach(dayMap => {
+          Object.values(dayMap).forEach(cell => { if (cell.personId === id) cell.personId = null; });
+        });
+        await saveShared();
+        render();
+      });
+    });
+
+    root.querySelectorAll('[data-remove-chore]').forEach(el => {
+      el.addEventListener('click', async () => {
+        const id = el.getAttribute('data-remove-chore');
+        state.chores = state.chores.filter(c => c.id !== id);
+        Object.keys(state.assignments).forEach(di => { delete state.assignments[di][id]; });
+        await saveShared();
+        render();
+      });
+    });
+
+    root.querySelectorAll('select[data-day]').forEach(sel => {
+      sel.addEventListener('focus', () => { uiBusy = true; });
+      sel.addEventListener('blur', () => { uiBusy = false; });
+      sel.addEventListener('change', async () => {
+        const di = sel.getAttribute('data-day');
+        const choreId = sel.getAttribute('data-chore');
+        const cell = ensureCell(di, choreId);
+        cell.personId = sel.value || null;
+        uiBusy = false;
+        await saveShared();
+        render();
+      });
+    });
+
+    root.querySelectorAll('[data-toggle-done]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const di = btn.getAttribute('data-day');
+        const choreId = btn.getAttribute('data-chore');
+        const cell = ensureCell(di, choreId);
+        cell.done = !cell.done;
+        await saveShared();
+        render();
+      });
+    });
+
+    root.querySelectorAll('[data-mobile-day]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        mobileDay = parseInt(btn.getAttribute('data-mobile-day'), 10);
+        render();
+      });
+    });
+
+    const personInput = root.querySelector('#cb-person-input');
+    if (personInput) {
+      const addPerson = async () => {
+        const name = personInput.value.trim();
+        if (!name) return;
+        if (state.people.some(p => p.name.toLowerCase() === name.toLowerCase())) { personInput.value = ''; return; }
+        const color = PERSON_COLORS[state.people.length % PERSON_COLORS.length];
+        state.people.push({ id: uid(), name, color });
+        await saveShared();
+        render();
+      };
+      personInput.addEventListener('focus', () => { uiBusy = true; });
+      personInput.addEventListener('blur', () => { uiBusy = false; });
+      personInput.addEventListener('keydown', e => { if (e.key === 'Enter') addPerson(); });
+      root.querySelector('#cb-add-person-btn').addEventListener('click', addPerson);
+    }
+
+    const choreInput = root.querySelector('#cb-chore-input');
+    if (choreInput) {
+      const emojiSelect = root.querySelector('#cb-emoji-select');
+      emojiSelect.addEventListener('focus', () => { uiBusy = true; });
+      emojiSelect.addEventListener('blur', () => { uiBusy = false; });
+      emojiSelect.addEventListener('mousedown', () => { uiBusy = true; });
+      const addChore = async () => {
+        const name = choreInput.value.trim();
+        if (!name) return;
+        const chore = { id: uid(), name, emoji: emojiSelect.value };
+        state.chores.push(chore);
+        Object.keys(state.assignments).forEach(di => {
+          state.assignments[di][chore.id] = { personId: null, done: false };
+        });
+        await saveShared();
+        render();
+      };
+      choreInput.addEventListener('focus', () => { uiBusy = true; });
+      choreInput.addEventListener('blur', () => { uiBusy = false; });
+      choreInput.addEventListener('keydown', e => { if (e.key === 'Enter') addChore(); });
+      root.querySelector('#cb-add-chore-btn').addEventListener('click', addChore);
+    }
+
+    const newWeekBtn = root.querySelector('#cb-new-week');
+    if (newWeekBtn) newWeekBtn.addEventListener('click', async () => {
+      Object.values(state.assignments).forEach(dayMap => {
+        Object.values(dayMap).forEach(cell => { cell.done = false; });
+      });
+      state.weekStart = mondayOf(new Date()).toISOString();
+      await saveShared();
+      render();
+    });
+
+    const resetBtn = root.querySelector('#cb-reset-btn');
+    if (resetBtn) resetBtn.addEventListener('click', async () => {
+      if (!confirm('Reset the whole board for everyone? This clears people, chores, and assignments.')) return;
+      const keepAdmins = state.adminIds;
+      state = defaultState();
+      state.adminIds = keepAdmins; // admins stay admins after a reset
+      await saveShared();
+      render();
+    });
+
+    const claimBtn = root.querySelector('#cb-claim-admin');
+    if (claimBtn) claimBtn.addEventListener('click', async () => {
+      state.adminIds = [myPersonId];
+      await saveShared();
+      render();
+    });
+
+    root.querySelectorAll('[data-toggle-admin]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-toggle-admin');
+        if (state.adminIds.includes(id)) {
+          if (state.adminIds.length === 1) return; // never remove the last admin
+          state.adminIds = state.adminIds.filter(a => a !== id);
+        } else {
+          state.adminIds.push(id);
+        }
+        await saveShared();
+        render();
+      });
+    });
+
+    root.querySelector('#cb-show-code').addEventListener('click', () => {
+      showCodeRevealModal(boardCode);
+    });
+
+    root.querySelector('#cb-switch-board-btn').addEventListener('click', async () => {
+      if (!confirm("Switch to a different board? You'll be asked to start a new one or enter another family's code.")) return;
+      if (unsubscribeShared) unsubscribeShared();
+      await clearMyBoardCode();
+      await clearMyPersonId();
+      location.reload();
+    });
+
+    root.querySelector('#cb-logoff-btn').addEventListener('click', async () => {
+      if (!confirm("Log off this device? This clears your saved name and board code here — you'll set up as if it's your first visit. It doesn't delete any board data.")) return;
+      if (unsubscribeShared) unsubscribeShared();
+      await clearMyBoardCode();
+      await clearMyName();
+      await clearMyPersonId();
+      location.reload();
+    });
+  }
+
+  function showBoardChoiceModal() {
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.className = 'cb-modal-overlay';
+      overlay.innerHTML = `
+        <div class="cb-modal">
+          <h2>Set up your board</h2>
+          <p>Each family needs its own board code so your schedule stays separate from everyone else's.</p>
+          <button class="cb-btn primary" id="cb-start-new" style="width:100%; margin-bottom:10px;">Start a new board for my family</button>
+          <div style="text-align:center; font-size:12px; color:var(--ink-soft); margin:4px 0 10px;">— or —</div>
+          <input type="text" id="cb-join-code-input" placeholder="Enter a code someone shared with you" maxlength="6" style="text-transform:uppercase;" />
+          <button class="cb-btn ghost" id="cb-join-existing" style="width:100%">Join with this code</button>
+        </div>`;
+      document.getElementById('chore-board-app').appendChild(overlay);
+
+      overlay.querySelector('#cb-start-new').addEventListener('click', () => {
+        const code = generateBoardCode();
+        overlay.remove();
+        resolve({ code, isNew: true });
+      });
+      const joinInput = overlay.querySelector('#cb-join-code-input');
+      const joinBtn = overlay.querySelector('#cb-join-existing');
+      const doJoin = () => {
+        const v = joinInput.value.trim().toUpperCase();
+        if (v.length < 4) { joinInput.focus(); return; }
+        overlay.remove();
+        resolve({ code: v, isNew: false });
+      };
+      joinBtn.addEventListener('click', doJoin);
+      joinInput.addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
+    });
+  }
+
+  function showCodeRevealModal(code) {
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.className = 'cb-modal-overlay';
+      overlay.innerHTML = `
+        <div class="cb-modal">
+          <h2>Your board code</h2>
+          <p>Share this code with your family so they land on the same board. Anyone with the app link still needs this code to see your schedule.</p>
+          <div style="font-family:'JetBrains Mono',monospace; font-size:28px; font-weight:600; letter-spacing:0.12em; text-align:center; background:var(--paper); border:1.5px dashed var(--line-strong); border-radius:10px; padding:14px; margin-bottom:16px;">${escapeHtml(code)}</div>
+          <button class="cb-btn primary" id="cb-code-continue" style="width:100%">Got it, continue</button>
+        </div>`;
+      document.getElementById('chore-board-app').appendChild(overlay);
+      overlay.querySelector('#cb-code-continue').addEventListener('click', () => {
+        overlay.remove();
+        resolve();
+      });
+    });
+  }
+
+  function showNameModal() {
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.className = 'cb-modal-overlay';
+      overlay.innerHTML = `
+        <div class="cb-modal">
+          <h2>Welcome to the board</h2>
+          <p>What's your name? Everyone sharing this board can see and edit it.</p>
+          <input type="text" id="cb-name-input" placeholder="Your name" maxlength="20" />
+          <button class="cb-btn primary" id="cb-name-submit" style="width:100%">Join the board</button>
+        </div>`;
+      document.getElementById('chore-board-app').appendChild(overlay);
+      const input = overlay.querySelector('#cb-name-input');
+      input.focus();
+      const submit = () => {
+        const v = input.value.trim();
+        if (!v) return;
+        overlay.remove();
+        resolve(v);
+      };
+      overlay.querySelector('#cb-name-submit').addEventListener('click', submit);
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+    });
+  }
+
+  async function init() {
+    boardCode = await loadMyBoardCode();
+    let isNewBoard = false;
+    if (!boardCode) {
+      const choice = await showBoardChoiceModal();
+      boardCode = choice.code;
+      isNewBoard = choice.isNew;
+      await saveMyBoardCode(boardCode);
+      if (choice.isNew) await showCodeRevealModal(boardCode);
+    }
+
+    myName = await loadMyName();
+    if (!myName) {
+      myName = await showNameModal();
+      await saveMyName(myName);
+    }
+
+    let shared = await loadShared();
+    if (!shared) {
+      shared = defaultState();
+    }
+    state = shared;
+    if (!state.adminIds) state.adminIds = []; // back-compat for boards saved before admin roles existed
+
+    myPersonId = await loadMyPersonId();
+    const existingPerson = state.people.find(p => p.name.toLowerCase() === myName.toLowerCase());
+    if (existingPerson) {
+      myPersonId = existingPerson.id;
+    } else {
+      const color = PERSON_COLORS[state.people.length % PERSON_COLORS.length];
+      myPersonId = uid();
+      state.people.push({ id: myPersonId, name: myName, color });
+    }
+    await saveMyPersonId(myPersonId);
+
+    if (isNewBoard && state.adminIds.length === 0) {
+      state.adminIds = [myPersonId];
+    }
+
+    await saveShared();
+    render();
+
+    unsubscribeShared = subscribeToShared();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
